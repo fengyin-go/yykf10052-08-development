@@ -251,3 +251,40 @@ h2 {
     max-height: 90dvh;
   }
 }
+
+.action-result {
+  background: #eef7ee;
+  border: 1px solid #b9d8bf;
+  border-radius: 8px;
+  color: #1d5236;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+}
+.shift-panel {
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.shift-lookup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+.shift-lookup input {
+  border: 1px solid #9eafa4;
+  border-radius: 6px;
+  font: inherit;
+  padding: 8px;
+}
+.shift-hint { color: #9a5b12; }
+.shift-detail { color: #1d5236; }

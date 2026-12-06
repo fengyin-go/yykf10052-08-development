@@ -4,6 +4,7 @@ from __future__ import annotations
 from app.services.base import BaseModuleService
 from app.services.certificate import CertificateService
 from app.services.channel import ChannelService
+from app.services.channel_handover import ChannelHandoverService
 from app.services.request import RequestService
 from app.services.result import ResultService
 from app.services.rotate import RotateService
@@ -16,6 +17,8 @@ from app.services.batch_sign import BatchSignService
 from app.services.chain import ChainService
 from app.services.ocsp import OcspService
 from app.services.hsm import HsmService
+from app.services.hsm_reading import HsmReadingService
+from app.services.hsm_release import HsmReleaseService
 from app.services.backup import BackupService
 from app.services.tenant import TenantService
 from app.services.alert import AlertService
@@ -26,6 +29,7 @@ from app.services.limit import LimitService
 SERVICES: dict[str, BaseModuleService] = {
     "certificate": CertificateService(),
     "channel": ChannelService(),
+    "channel_handover": ChannelHandoverService(),
     "request": RequestService(),
     "result": ResultService(),
     "rotate": RotateService(),
@@ -38,6 +42,8 @@ SERVICES: dict[str, BaseModuleService] = {
     "chain": ChainService(),
     "ocsp": OcspService(),
     "hsm": HsmService(),
+    "hsm_readings": HsmReadingService(),
+    "hsm_releases": HsmReleaseService(),
     "backup": BackupService(),
     "tenant": TenantService(),
     "alert": AlertService(),

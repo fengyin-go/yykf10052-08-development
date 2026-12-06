@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
 from app.services import service_for
+from app.services.channel import ChannelService
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
 
@@ -73,6 +74,43 @@ def export_entries(
     )
 
 
+@router.get("/channel_handover/pending", response_model=list[dict])
+def pending_handovers(channel: str = Query(default="")) -> list[dict[str, Any]]:
+    """通道待审清单：由通道接班签认生成、尚未复核的班次。"""
+    return ChannelService.pending_handovers(channel)
+
+
+@router.get("/channel_handover/{channel_id}/detail", response_model=dict)
+def handover_detail(channel_id: str, shift: str | None = Query(default=None)) -> dict[str, Any]:
+    """已办班次详情：采用的检修轮次、原验收依据与签认记录。"""
+    detail = ChannelService.shift_detail(channel_id, shift)
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"通道 {channel_id} 没有已办班次")
+    return detail
+
+
+@router.get("/channel_handover/{channel_id}/signoff", response_model=dict)
+def handover_signoff(channel_id: str, shift: str | None = Query(default=None)) -> dict[str, Any]:
+    """已办班次的签认追溯：原验收读数与采用检修轮次。"""
+    detail = ChannelService.shift_detail(channel_id, shift)
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"通道 {channel_id} 没有已办班次")
+    return {
+        "班次": detail.get("班次"),
+        "采用检修轮次": detail.get("采用检修轮次"),
+        "原验收读数": detail.get("原验收读数"),
+        "原验收依据": detail.get("原验收依据"),
+    }
+
+
+@router.post("/channel/{entry_id}/handover", response_model=ActionResult)
+def channel_handover(entry_id: int, payload: EntryPayload) -> ActionResult:
+    """签名通道的接班接口：凭通道接班签认启办当班。"""
+    service = require_service("channel")
+    entry, message = service.run_action(entry_id, "接班", payload.values)
+    return ActionResult(ok=entry is not None, message=message, entry=entry)
+
+
 @router.get("/{module}/{entry_id}", response_model=dict)
 def get_entry(module: str, entry_id: int) -> dict[str, Any]:
     service = require_service(module)
@@ -94,5 +132,7 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    entry, message = service.run_action(
+        entry_id, payload.action.strip(), payload.values)
     return ActionResult(ok=entry is not None, message=message, entry=entry)
+

@@ -603,5 +603,8 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
   '月剩余量': '额度管理样例3',
   '预警比例': '额度管理样例3',
   '负责人': '额度管理样例3',
-  '附注': '额度管理样例3'}]
+  '附注': '额度管理样例3'}],
+    "channel_handover": [],
+    "hsm_readings": [],
+    "hsm_releases": [],
 }

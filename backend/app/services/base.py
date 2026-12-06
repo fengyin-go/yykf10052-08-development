@@ -15,6 +15,8 @@ class BaseModuleService:
     ACTION_RULES: dict[str, str] = {}
     NEGATIVE_ACTIONS: list[str] = []
     ACTION_HOLD = None
+    # 动作推进到这些状态时不再是待处理；子类可按自身状态集覆盖。
+    COMPLETED_STATUSES: tuple[str, ...] = ("已确认",)
 
     def list_entries(
         self,
@@ -57,7 +59,11 @@ class BaseModuleService:
             return None, missing
         rows = store.rows(self.MODULE)
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
-        entry.update({field: values.get(field) for field in self.LIST_FIELDS})
+        for field in self.LIST_FIELDS:
+            value = values.get(field)
+            # 只保存真正填写的字段；未填字段留给服务补默认值，避免 None 覆盖。
+            if value is not None and str(value).strip():
+                entry[field] = value
         entry["status"] = self.STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False
@@ -65,11 +71,15 @@ class BaseModuleService:
         self.after_create(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self, entry_id: int, action: str, values: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+            return self._run_action(entry_id, action, values or {})
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def _run_action(
+        self, entry_id: int, action: str, values: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
@@ -85,7 +95,8 @@ class BaseModuleService:
                    for row in store.rows(hold['source'])):
                 return None, hold['message']
         entry["status"] = target
-        entry["pending"] = target not in ("已确认", self.STATUS_ORDER[-1])
+        completed = (*self.COMPLETED_STATUSES, self.STATUS_ORDER[-1])
+        entry["pending"] = target not in completed
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
         self.after_action(entry, action)
         return entry, f"{self.ENTITY}已{action}"
@@ -105,7 +116,6 @@ class BaseModuleService:
             "by_status": by_status,
             "abnormal": sum(1 for row in rows if row.get("abnormal")),
         }
-
 
     def after_create(self, entry):
         pass

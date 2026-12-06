@@ -1,4 +1,9 @@
-"""Durable module records; a write transaction holds its snapshot through validation."""
+"""Durable module records; a write transaction holds its snapshot through validation.
+
+每个写入事务用 `BEGIN IMMEDIATE` 取得写锁，再从数据库读取参与模块的最新快照。
+事务期间读取其他模块（例如签名通道接班要校验加密机状态）也走同一个连接，看到的
+一定是已经提交的最新数据。退出时只回写真正变化的模块，其他模块不会被旧快照覆盖。
+"""
 
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
@@ -8,6 +13,16 @@ from pathlib import Path
 import sqlite3
 
 from app.seed import SEED_ROWS
+
+
+class _Transaction:
+    """一个写入事务内共享的连接与已读模块快照。"""
+
+    __slots__ = ("db", "snapshot")
+
+    def __init__(self, db: sqlite3.Connection):
+        self.db = db
+        self.snapshot: dict[str, list[dict]] = {}
 
 
 class Store:
@@ -31,19 +46,44 @@ class Store:
         return sqlite3.connect(self.path, timeout=10)
 
     @contextmanager
-    def edit(self, module):
+    def edit(self, module, *also):
+        """写入事务。
+
+        `module` 是本次动作主模块；`also` 列出同一事务里需要一起异步回写的模块，
+        例如通道接班签认会同时写通道记录和待审班次清单。所有参与模块都在同一把
+        写锁内读取，避免并发动作各自基于旧快照“进入已获确认的一轮”。
+        """
+        persist = (module, *[name for name in also if name != module])
+        with self._transaction(persist) as records:
+            yield
+            db = self.active.get().db
+            for name in persist:
+                self._persist(db, name, records[name])
+
+    @contextmanager
+    def _transaction(self, modules):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            records = {name: self.read(db, name) for name in modules}
+            active = _Transaction(db)
+            active.snapshot.update(records)
+            token = self.active.set(active)
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield records
+            except Exception:
+                db.rollback()
+                raise
             finally:
                 self.active.reset(token)
+
+    def _persist(self, db, module, records):
+        current = self.read(db, module)
+        if records != current:
+            db.execute(
+                "INSERT INTO modules(name, records) VALUES(?,?) "
+                "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                (module, json.dumps(records, ensure_ascii=False)),
+            )
 
     @staticmethod
     def read(db, module):
@@ -53,13 +93,20 @@ class Store:
         return json.loads(row[0]) if row else []
 
     def module_names(self):
-        return sorted(SEED_ROWS)
+        """已登记的模块名：示例模块与运行中新增的模块（如待审班次）。"""
+        with closing(self.connect()) as db:
+            return sorted(
+                row[0] for row in db.execute("SELECT name FROM modules ORDER BY name")
+            )
 
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            records = active.snapshot.get(module)
+            if records is None:
+                records = self.read(active.db, module)
+                active.snapshot[module] = records
+            return records
         with closing(self.connect()) as db:
             return self.read(db, module)
 

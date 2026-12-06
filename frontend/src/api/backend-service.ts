@@ -38,11 +38,34 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  values: Record<string, string> = {},
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, values }),
   })
+  return await response.json()
+}
+
+export type ShiftDetail = {
+  id: number
+  [field: string]: unknown
+}
+
+export async function loadPendingHandovers(channel = ''): Promise<EntryRow[]> {
+  const query = new URLSearchParams(channel ? { channel } : {})
+  const response = await request(`/api/channel_handover/pending?${query}`)
+  if (!response.ok) throw new Error('通道待审清单读取失败')
+  return await response.json()
+}
+
+export async function loadShiftDetail(
+  channel: string,
+  shift?: string,
+): Promise<ShiftDetail> {
+  const query = new URLSearchParams(shift ? { shift } : {})
+  const response = await request(`/api/channel_handover/${encodeURIComponent(channel)}/detail?${query}`)
+  if (!response.ok) throw new Error('已办班次详情读取失败')
   return await response.json()
 }
 
